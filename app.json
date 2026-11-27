@@ -1,0 +1,18 @@
+{
+  "name": "proof-before-merge",
+  "version": "0.1.0",
+  "displayName": "Proof Before Merge",
+  "description": "Catch missing and skipped checks before merge, compare like-for-like CI evidence, and stage one investigation in Crew.",
+  "license": "MIT",
+  "minKiroCrewVersion": "0.13.1",
+  "ui": {
+    "entry": "dist/index.mjs",
+    "pages": [
+      {
+        "route": "/apps/proof-before-merge",
+        "label": "Proof Before Merge",
+        "icon": "ShieldCheck"
+      }
+    ]
+  }
+}

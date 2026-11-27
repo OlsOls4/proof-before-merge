@@ -1,0 +1,15 @@
+{
+  "name": "proof-before-merge",
+  "private": true,
+  "version": "0.1.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node --test ui/src/compare.test.mjs tools/normalize-boot-report.test.mjs"
+  },
+  "devDependencies": {
+    "typescript": "5.8.3"
+  }
+}

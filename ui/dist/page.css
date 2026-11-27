@@ -1,0 +1,21 @@
+.crew { line-height: 1.5; }
+.crew .card, .crew .field { flex: 1 1 18rem; min-width: 0; border: 1px solid #888; border-radius: 6px; padding: .75rem; }
+.crew .banner { font-weight: 600; border-left: 4px solid #b45309; padding: .25rem .75rem; }
+.crew .hint { font-size: .875rem; opacity: .85; }
+.crew .error { color: #b00020; font-weight: 600; }
+.crew .unknown { font-weight: 600; border-left: 4px solid #b45309; padding-left: .75rem; }
+.crew .focus-card { border: 1px solid #c7852d; border-inline-start: .4rem solid #c7852d; padding: .75rem 1rem; margin: 1rem 0; border-radius: .6rem; }
+.crew .focus-card p { margin: .25rem 0; overflow-wrap: anywhere; }
+.crew .result-summary { font-weight: 650; }
+.crew .checks { margin-block: 1rem; }
+.crew dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: 0; }
+.crew dd { margin: 0; overflow-wrap: anywhere; }
+.crew table { border-collapse: collapse; width: 100%; display: block; overflow-x: auto; }
+.crew th, .crew td { border: 1px solid #888; padding: .35rem .5rem; text-align: left; }
+.crew .k-new-failure th, .crew .k-new-failure td { background: #fde7e9; color: #000; }
+.crew .k-unverified th, .crew .k-unverified td { background: #fff4ce; color: #000; }
+.crew button, .crew input, .crew pre { font: inherit; }
+.crew button { padding: .5rem 1rem; cursor: pointer; }
+.crew :focus-visible { outline: 3px solid #0b5fff; outline-offset: 2px; }
+.crew pre { border: 1px solid #888; padding: .75rem; }
+@media (max-width: 40rem) { .crew dl { grid-template-columns: 1fr; } }
