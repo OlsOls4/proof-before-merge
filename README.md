@@ -6,10 +6,18 @@ A Kiro Crew app for release engineers and maintainers. A greener CI badge does n
 
 Requires Kiro Crew 0.13.1 or later. The built UI is included; no dependency install or account key is required to compare reports locally.
 
-1. Clone this repository and run `kirocrew app install /absolute/path/to/proof-before-merge`.
+Install the [tested Kiroween build](https://github.com/OlsOls4/proof-before-merge/tree/judge-v0.3.0) directly from GitHub (verified with Crew 0.13.1):
+
+```sh
+kirocrew app install https://github.com/OlsOls4/proof-before-merge.git --ref judge-v0.3.0
+```
+
+1. Run the command above. For a local checkout, use `kirocrew app install /absolute/path/to/proof-before-merge` instead.
 2. In the Crew dashboard's Apps Library, enable **Proof Before Merge** and trust only this app when prompted.
 3. Start with the clearly labeled synthetic example. The candidate repairs one old failure and every returned check passes, but one planned check has no result.
 4. Or select two local JSON evidence files. Inspect the first actionable check, reveal all results if needed, and review the exact text before choosing **Open draft in chat**. Crew opens a new incognito draft. You decide whether to send it. Import a matching targeted rerun to record its reported outcome. The original check remains visible in the first-run results.
+
+For a quick walkthrough, open the missing check's **Open draft in chat** without sending it. Return to the app, expand **Inspect a GitHub Actions rerun**, then click **Check public Node.js example**. The missing-check scenario is synthetic; the Node.js result is recorded public GitHub data replayed locally.
 
 [Official Crew App Kit](https://github.com/kirodotdev/KiroCrew/blob/v0.13.1/docs/app-kit/getting-started.md)
 
