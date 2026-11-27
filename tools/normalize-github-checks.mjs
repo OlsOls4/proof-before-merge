@@ -1,4 +1,5 @@
 import { openSync, closeSync, readSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { validateReport, MAX_IDS, MAX_REPORT_BYTES } from '../ui/src/compare.mts';
 
@@ -14,20 +15,32 @@ function fields(value, keys) {
 
 // One separately maintained inventory of expected checks for both runs.
 // Raw check-run pages are observations ONLY, never the expected inventory.
-export function normalizeGitHubChecks(plan, commit, pages) {
+export function normalizeGitHubChecks(plan, commit, suite, pages) {
   if (!fields(plan, ['schemaVersion','toolchain','checks']) || plan.schemaVersion !== 1 || !Array.isArray(plan.checks) ||
       !plan.checks.length || plan.checks.length > MAX_IDS) throw new Error('Invalid expected check plan');
   const bindings = new Map();
+  const appIds = new Set();
   for (const spec of plan.checks) {
     if (!fields(spec, ['id','name','appId']) || typeof spec.name !== 'string' || !spec.name.trim() || spec.name.length > 256 ||
         !Number.isSafeInteger(spec.appId) || spec.appId <= 0) throw new Error('Invalid expected check binding');
+    appIds.add(spec.appId);
     const key = JSON.stringify([spec.appId, spec.name]);
     if (bindings.has(key)) throw new Error('Two planned checks map to the same GitHub app and name');
     bindings.set(key, spec.id);
   }
+  if (appIds.size !== 1) throw new Error('A single-suite import requires one GitHub App in the plan');
+  const [appId] = appIds;
+  if (!record(suite) || !Number.isSafeInteger(suite.id) || suite.id <= 0 ||
+      suite.head_sha !== commit || !record(suite.app) || suite.app.id !== appId) {
+    throw new Error('Check suite does not match the requested commit and planned GitHub App');
+  }
   const report = validateReport({
     schemaVersion: 1, commit, toolchain: plan.toolchain, planned: plan.checks.map(check => check.id), results: [],
   });
+  if (/^(unknown|unspecified|n\/a)$/i.test(report.toolchain)) throw new Error('Declare a known toolchain');
+  const sorted = [...bindings.entries()].sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0);
+  const scope = createHash('sha256').update(JSON.stringify([report.toolchain, sorted])).digest('hex');
+  report.toolchain = 'github-checks-v1/' + scope;
   if (!Array.isArray(pages) || !pages.length || pages.length > 100) throw new Error('Expected paginated GitHub check-run pages');
   const seen = new Set(), observed = new Map(), runs = new Set();
   const expectedCount = pages[0]?.total_count;
@@ -38,8 +51,9 @@ export function normalizeGitHubChecks(plan, commit, pages) {
     }
     for (const run of page.check_runs) {
       if (!record(run) || !Number.isSafeInteger(run.id) || run.id <= 0 || run.head_sha !== commit ||
-          typeof run.name !== 'string' || !record(run.app) || !Number.isSafeInteger(run.app.id)) {
-        throw new Error('Check result is malformed or belongs to a different revision');
+          typeof run.name !== 'string' || !record(run.app) || run.app.id !== appId ||
+          !record(run.check_suite) || run.check_suite.id !== suite.id) {
+        throw new Error('Check result is malformed or belongs to a different revision, suite or app');
       }
       if (runs.has(run.id)) throw new Error('Duplicated GitHub run across pages');
       runs.add(run.id);
@@ -78,9 +92,9 @@ function readJson(path, max) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const [planPath, sha, pagesPath, ...extra] = process.argv.slice(2);
-    if (!planPath || !sha || !pagesPath || extra.length) throw new Error('Usage: node tools/normalize-github-checks.mjs plan.json FULL_COMMIT_SHA checks.json');
-    console.log(JSON.stringify(normalizeGitHubChecks(readJson(planPath, MAX_REPORT_BYTES), sha, readJson(pagesPath, MAX_CHECK_BYTES)), null, 2));
+    const [planPath, sha, suitePath, pagesPath, ...extra] = process.argv.slice(2);
+    if (!planPath || !sha || !suitePath || !pagesPath || extra.length) throw new Error('Usage: node tools/normalize-github-checks.mjs plan.json FULL_COMMIT_SHA suite.json checks.json');
+    console.log(JSON.stringify(normalizeGitHubChecks(readJson(planPath, MAX_REPORT_BYTES), sha, readJson(suitePath, MAX_REPORT_BYTES), readJson(pagesPath, MAX_CHECK_BYTES)), null, 2));
   } catch (error) {
     console.error(error.code ? 'Could not read local input file' : error.message);
     process.exitCode = 1;

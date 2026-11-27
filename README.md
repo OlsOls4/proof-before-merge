@@ -54,19 +54,20 @@ The fingerprint is your declaration, not proof of matching machines.
 }
 ```
 
-The app IDs and case-sensitive check names must match your actual check
-producer. Use the [check-suite endpoint](https://docs.github.com/en/rest/checks/runs#list-check-runs-in-a-check-suite)
+All checks in a plan must come from the same GitHub App. Use its numeric ID and exact check names. Use the [check-suite endpoint](https://docs.github.com/en/rest/checks/runs#list-check-runs-in-a-check-suite)
 so separate workflow attempts do not silently turn into one report. Fetch all
 pages of one suite per revision with your own GitHub access, then normalize
 locally. The Crew app does not need your GitHub credentials.
 
 ```sh
+gh api 'repos/OWNER/REPO/check-suites/SUITE_ID' > suite.json
 gh api --paginate --slurp 'repos/OWNER/REPO/check-suites/SUITE_ID/check-runs?filter=all&per_page=100' > checks.json
-node tools/normalize-github-checks.mjs plan.json FULL_COMMIT_SHA checks.json > evidence.json
+node tools/normalize-github-checks.mjs plan.json FULL_COMMIT_SHA suite.json checks.json > evidence.json
 ```
 
-The converter refuses stale revisions, incomplete pagination and ambiguous
-repeated checks. Unrelated runs may be present, but their notes, logs, URLs and
+The converter refuses stale revisions, mixed suites or apps, incomplete pagination
+and ambiguous repeated checks. The normalized fingerprint binds the declared
+toolchain to the check names, app, and stable IDs. Unrelated runs may be present, but their notes, logs, URLs and
 details are not carried forward. Check selection by app ID is not a signature;
 the JSON remains a local declaration.
 
