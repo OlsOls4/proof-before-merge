@@ -39,6 +39,10 @@ The converter drops raw logs, commands and local paths. If the aggregate verdict
 
 ## Bring GitHub check evidence
 
+[Two public examples](docs/real-ci-examples.md) show why a green run is not proof
+that every job ran, and why a later success on the same commit is not necessarily
+a rerun.
+
 Keep a small expected-check plan in a trusted location. Use the same plan for
 both runs; do not generate it from the checks the candidate happened to return.
 The fingerprint is your declaration, not proof of matching machines.

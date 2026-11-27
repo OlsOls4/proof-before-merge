@@ -17,3 +17,7 @@ The desktop/mobile Crew browser test verifies untrusted local input,
 stale revision rejection, original evidence retention and no message
 request. The deterministic evidence lab runs fixed local suites and
 deliberately omits one, visibly labeled as a controlled demonstration.
+
+## Provider-specific follow-up
+
+The local receipt does not attest a hosted rerun. A GitHub importer must pin repository ID, workflow ID, run ID and commit; require a later attempt with the targeted job actually executed; and decline carried-forward job results. Treat the two public CodeQL runs in docs/real-ci-examples.md as a required negative fixture, even though head SHA, workflow and job name match. Do not accept arbitrary JSON as provider-attested proof.
