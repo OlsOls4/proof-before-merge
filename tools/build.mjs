@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -14,3 +14,7 @@ mkdirSync(dist, { recursive: true });
 const build = spawnSync(process.execPath, [tsc, '--strict', '--target', 'ES2022', '--module', 'nodenext', '--outDir', dist, ...['compare.mts','drift.mts','repair.mts'].map(name => source + name)], { cwd: root, stdio: 'inherit' });
 if (build.status !== 0) process.exit(build.status ?? 1);
 for (const [from, to] of [['page.mjs','index.mjs'],['page.css','page.css'],['sample.mjs','sample.mjs']]) copyFileSync(source + from, dist + to);
+
+copyFileSync(fileURLToPath(new URL('./verify-github-attempt.mjs', import.meta.url)), dist + 'verify-github-attempt.mjs');
+const fixture = JSON.parse(readFileSync(new URL('./fixtures/nodejs-coverage-attempt.json', import.meta.url), 'utf8'));
+writeFileSync(dist + 'nodejs-coverage-attempt.mjs', 'export default ' + JSON.stringify(fixture, null, 2) + ';\n');

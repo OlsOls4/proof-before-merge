@@ -163,6 +163,54 @@ function DriftList({ title, items, side }) {
   );
 }
 
+function GitHubAttemptPanel() {
+  const [state, setState] = useState({ status: "idle" });
+  const ticket = useRef(0);
+
+  const verify = async (file) => {
+    const seq = ++ticket.current;
+    setState({ status: "pending" });
+    try {
+      const { verifyGitHubAttempt } = await import("./verify-github-attempt.mjs");
+      let bundle;
+      if (file) {
+        if (file.size > MAX_BYTES) throw new Error("Attempt bundle is over 1 MiB.");
+        const text = await file.text();
+        if (text.length > MAX_BYTES || new TextEncoder().encode(text).length > MAX_BYTES) throw new Error("Attempt bundle is over 1 MiB.");
+        try { bundle = JSON.parse(text); }
+        catch { throw new Error("Attempt bundle is not valid JSON."); }
+      } else {
+        ({ default: bundle } = await import("./nodejs-coverage-attempt.mjs"));
+      }
+      const result = verifyGitHubAttempt(bundle);
+      if (seq === ticket.current) setState({ status: "done", result, job: bundle.jobName, example: !file });
+    } catch (error) {
+      if (seq === ticket.current) setState({ status: "error", message: errMsg(error) });
+    }
+  };
+
+  return h("details", { className: "checks github-attempts" },
+    h("summary", null, "Inspect a GitHub Actions rerun"),
+    h("p", null, "Did the same job execute in a later attempt, or is this another green result for the same commit? Inspect the exact run, attempt and job."),
+    h("button", { type: "button", onClick: () => verify(null) }, "Check public Node.js example"),
+    h("p", { className: "hint" }, "The bundled example is from a real public workflow. No credentials or live GitHub requests are needed."),
+    h("label", { htmlFor: "file-attempt" }, "Or load an attempt bundle (JSON file)"),
+    h("input", { id: "file-attempt", type: "file", accept: ".json,application/json", onChange: (event) => {
+      const selected = event.target.files?.[0];
+      event.target.value = "";
+      if (selected) verify(selected);
+    } }),
+    state.status === "pending" ? h("p", { role: "status" }, "Reading attempt evidence.") : null,
+    state.status === "error" ? h("p", { role: "alert", className: "error" }, "Attempt not accepted: " + state.message) : null,
+    state.status === "done" ? h("section", { "aria-label": "GitHub attempt result" },
+      h("p", { role: "status" }, state.result.status === "success" ? "Pass reported in the later attempt." : "Failure reported in the later attempt."),
+      h("p", null, state.job + " | Run " + state.result.runId + " | Attempt " + state.result.attempt + " | Job " + state.result.jobId),
+      state.example ? h("a", { href: "https://github.com/nodejs/node/actions/runs/45976976556/job/140432199240", target: "_blank", rel: "noreferrer" }, "View the public GitHub job") : null,
+      h("p", { className: "hint" }, "Checked against the supplied records, not independently authenticated. This does not change the comparison or authorise a merge.")
+    ) : null
+  );
+}
+
 export default function CrewDashboard() {
   const launcher = useChatLauncher();
   const [mode, setMode] = useState("demo");
@@ -338,6 +386,7 @@ export default function CrewDashboard() {
       ? "Showing your local files. Reports are self-reported and unattested."
       : "Showing SYNTHETIC sample data, not real results."),
     headline ? h("p", { className: "headline", role: "status" }, headline) : null,
+    h(GitHubAttemptPanel),
 
     h(
       "section",

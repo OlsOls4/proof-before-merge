@@ -37,6 +37,12 @@ node tools/normalize-boot-report.mjs report.json --toolchain linux-x64+node24.22
 
 The converter drops raw logs, commands and local paths. If the aggregate verdict cannot be represented faithfully, it refuses conversion. The app has no backend, cron, report uploads or automatic model calls. Choosing to open a draft transfers only its previewed fields to your Crew workspace.
 
+## Inspect a real GitHub Actions rerun
+
+In Crew, open **Inspect a GitHub Actions rerun** and click **Check public Node.js example**. The [public Node.js workflow](https://github.com/nodejs/node/actions/runs/45976976556) returned no jobs for attempt 1; [coverage-linux](https://github.com/nodejs/node/actions/runs/45976976556/job/140432199240) reported a pass in attempt 2 of the same run. The app checks the compact [recorded example](tools/fixtures/nodejs-coverage-attempt.json) locally.
+
+For your own runs, supply a local JSON bundle in the same shape: `prior` and `later` from the [attempt metadata endpoint](https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run-attempt), all `priorJobs` and `laterJobs` pages from the [attempt jobs endpoint](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt), and the exact `jobName`. The inspector requires the same repository, workflow, run and commit, a later completed attempt, and a new executed job from that attempt. It rejects unrelated runs and carried-forward results. No live requests, token, or repo permission is needed by the app. Local exports are not signed, and the inspector does not automatically rewrite any imported check result.
+
 ## Targeted rerun receipt
 
 After rerunning a selected check yourself, import a receipt like this. The
@@ -114,3 +120,5 @@ node tools/run-evidence-lab.mjs rerun /path/to/candidate > targeted-rerun.json
 Node 24 and TypeScript 5.8.3. Install the pinned dev dependency with `npm install --ignore-scripts`, then run `npm run build` and `npm test`. The browser uses the React and SDK supplied by Crew's host. The included fixture is synthetic and is not a real repository's CI record.
 
 Built during Kiroween 2026 with Kiro CLI workers for the comparison engine, Crew page, app packaging and report adapter. Three scoped Kiro CLI workers implemented the v0.2 plan drift engine, targeted rerun validator and native Crew interface in parallel using the evidence-repair spec. See the [MIT license](LICENSE).
+
+A fourth Kiro CLI worker implemented the offline GitHub Actions attempt validator and its negative cases; it was exercised against real public attempt metadata before the inspector was integrated.
