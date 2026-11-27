@@ -1,6 +1,6 @@
 # Proof Before Merge
 
-A Kiro Crew app for release engineers and maintainers. A greener CI badge does not mean the candidate verified as much. Compare a baseline and candidate, see missing or skipped checks alongside actual failures, and stage one investigation in Crew without sending it automatically.
+A Kiro Crew app for release engineers and maintainers. A greener CI badge does not mean the candidate verified as much. Compare a baseline and candidate, see missing or skipped checks alongside actual failures, see exactly which checks were added or removed, and stage one investigation in Crew without sending it automatically. Close the loop by importing a targeted rerun for the same candidate without rewriting the original evidence.
 
 ## Try it in Crew
 
@@ -9,7 +9,7 @@ Requires Kiro Crew 0.13.1 or later. The built UI is included; no dependency inst
 1. Clone this repository and run `kirocrew app install /absolute/path/to/proof-before-merge`.
 2. In the Crew dashboard's Apps Library, enable **Proof Before Merge** and trust only this app when prompted.
 3. Start with the clearly labeled synthetic example. The candidate repairs one old failure and every returned check passes, but one planned check has no result.
-4. Or select two local JSON evidence files. Inspect the first actionable check, reveal all results if needed, and review the exact text before choosing **Open draft in chat**. Crew opens a new incognito draft. You decide whether to send it.
+4. Or select two local JSON evidence files. Inspect the first actionable check, reveal all results if needed, and review the exact text before choosing **Open draft in chat**. Crew opens a new incognito draft. You decide whether to send it. Import a matching targeted rerun to record its reported outcome. The original check remains visible in the first-run results.
 
 [Official Crew App Kit](https://github.com/kirodotdev/KiroCrew/blob/v0.13.1/docs/app-kit/getting-started.md)
 
@@ -36,6 +36,28 @@ node tools/normalize-boot-report.mjs report.json --toolchain linux-x64+node24.22
 ```
 
 The converter drops raw logs, commands and local paths. If the aggregate verdict cannot be represented faithfully, it refuses conversion. The app has no backend, cron, report uploads or automatic model calls. Choosing to open a draft transfers only its previewed fields to your Crew workspace.
+
+## Targeted rerun receipt
+
+After rerunning a selected check yourself, import a receipt like this. The
+candidate commit, declared toolchain, and check must match. A report showing a
+pass resolves only that check in the follow-up list, not the original report or
+the merge decision. A failure, skip or missing result does not clear a check.
+
+```json
+{
+  "schemaVersion": 1,
+  "kind": "targeted-rerun",
+  "candidateCommit": "0123456789abcdef0123456789abcdef01234567",
+  "toolchain": "linux-x64+node24.22.1+runner-v1",
+  "results": [{ "id": "browser", "status": "passed" }]
+}
+```
+
+Different declared plans show the exact added and removed IDs, not an
+overall verdict. Imported receipts are self-reported, not proof from GitHub
+that a workflow reran. Try the clearly labeled sample receipt without an
+account key, or generate actual local reports with the lab below.
 
 ## Bring GitHub check evidence
 
@@ -89,6 +111,6 @@ node tools/run-evidence-lab.mjs rerun /path/to/candidate > targeted-rerun.json
 
 ## Develop
 
-Node 24 and TypeScript 5.8.3. Install the pinned dev dependency with `npm install --ignore-scripts`, then run `npm test` and `npm run build`. The browser uses the React and SDK supplied by Crew's host. The included fixture is synthetic and is not a real repository's CI record.
+Node 24 and TypeScript 5.8.3. Install the pinned dev dependency with `npm install --ignore-scripts`, then run `npm run build` and `npm test`. The browser uses the React and SDK supplied by Crew's host. The included fixture is synthetic and is not a real repository's CI record.
 
-Built during Kiroween 2026 with Kiro CLI workers for the comparison engine, Crew page, app packaging and report adapter. See the [MIT license](LICENSE).
+Built during Kiroween 2026 with Kiro CLI workers for the comparison engine, Crew page, app packaging and report adapter. Three scoped Kiro CLI workers implemented the v0.2 plan drift engine, targeted rerun validator and native Crew interface in parallel using the evidence-repair spec. See the [MIT license](LICENSE).

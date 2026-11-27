@@ -11,6 +11,6 @@ if (identity.status !== 0 || identity.stdout.trim() !== 'Version 5.8.3') {
   process.exit(1);
 }
 mkdirSync(dist, { recursive: true });
-const build = spawnSync(process.execPath, [tsc, '--strict', '--target', 'ES2022', '--module', 'nodenext', '--outDir', dist, source + 'compare.mts'], { cwd: root, stdio: 'inherit' });
+const build = spawnSync(process.execPath, [tsc, '--strict', '--target', 'ES2022', '--module', 'nodenext', '--outDir', dist, ...['compare.mts','drift.mts','repair.mts'].map(name => source + name)], { cwd: root, stdio: 'inherit' });
 if (build.status !== 0) process.exit(build.status ?? 1);
 for (const [from, to] of [['page.mjs','index.mjs'],['page.css','page.css'],['sample.mjs','sample.mjs']]) copyFileSync(source + from, dist + to);

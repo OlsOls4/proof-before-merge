@@ -2,6 +2,8 @@ import React, { createElement as h, useMemo, useRef, useState } from "react";
 import { useChatLauncher } from "@kirocrew/app-sdk";
 import { parseReport, compareReports, MAX_REPORT_BYTES } from "./compare.mjs";
 import { demoBase, demoCandidate } from "./sample.mjs";
+import { diagnosePlanDrift } from "./drift.mjs";
+import { eligibleRerunIds, applyRerun } from "./repair.mjs";
 
 const MAX_BYTES = MAX_REPORT_BYTES;
 const ORDER = ["new-failure", "unverified", "existing-failure", "fixed", "passed"];
@@ -12,6 +14,8 @@ const LABEL = {
   fixed: "Fixed",
   passed: "Passed",
 };
+const EMPTY = { name: "", text: null, error: "" };
+const SYNTHETIC_LABEL = "Synthetic sample (not real data)";
 
 // Synthetic false-green case: every returned result passed, but one planned check never returned.
 const FG_COMMIT_A = "a".repeat(40);
@@ -40,21 +44,25 @@ const CASES = {
     label: "A greener run with less evidence",
     base: demoBase,
     cand: demoCandidate,
-    source: "Synthetic sample (not real data)",
+    source: SYNTHETIC_LABEL,
   },
   falsegreen: {
     label: "Synthetic case: false green (all returned results passed, one check missing)",
     base: falseGreenBase,
     cand: falseGreenCandidate,
-    source: "Synthetic sample (not real data)",
+    source: SYNTHETIC_LABEL,
   },
 };
+
+function errMsg(e) {
+  return e && e.message ? e.message : String(e);
+}
 
 function describe(text, source) {
   try {
     return { report: parseReport(text), source, error: null };
   } catch (e) {
-    return { report: null, source, error: e && e.message ? e.message : String(e) };
+    return { report: null, source, error: errMsg(e) };
   }
 }
 
@@ -68,13 +76,39 @@ function buildDraft(row, b, c) {
   ].join("\n");
 }
 
-function FileField({ id, label, state, onFile }) {
+function samePlan(a, b) {
+  const x = Array.isArray(a) ? a : [];
+  const y = Array.isArray(b) ? b : [];
+  if (new Set(x).size !== new Set(y).size) return false;
+  const s = new Set(x);
+  return y.every((id) => s.has(id));
+}
+
+function syntheticReceipt(id, cand) {
+  return JSON.stringify({
+    schemaVersion: 1,
+    kind: "targeted-rerun",
+    candidateCommit: cand.commit,
+    toolchain: cand.toolchain,
+    results: [{ id, status: "passed" }],
+  });
+}
+
+function outcomeText(status) {
+  if (status === "passed") return "Pass reported for this check in rerun";
+  if (status === "failed") return "Failure reported in rerun";
+  if (status === "skipped") return "Skipped in rerun; no new result";
+  return "Not restored (" + String(status) + ")";
+}
+
+function FileField({ id, label, state, onFile, inputKey }) {
   const errId = id + "-err";
   return h(
     "div",
     { className: "field" },
     h("label", { htmlFor: id }, label),
     h("input", {
+      key: inputKey,
       id,
       type: "file",
       accept: ".json,application/json",
@@ -112,15 +146,51 @@ function Provenance({ title, d }) {
   );
 }
 
+function DriftList({ title, items, side }) {
+  return h(
+    "section",
+    { className: "card", "aria-label": title },
+    h("h3", null, title + " (" + items.length + ")"),
+    items.length === 0
+      ? h("p", { className: "hint" }, "None.")
+      : h(
+          "ul",
+          null,
+          items.map((it) =>
+            h("li", { key: it.id }, h("code", null, it.id), ` · ${side} status: ${it[side === "base" ? "base" : "candidate"]}`)
+          )
+        )
+  );
+}
+
 export default function CrewDashboard() {
   const launcher = useChatLauncher();
   const [mode, setMode] = useState("demo");
-  const [files, setFiles] = useState({
-    base: { name: "", text: null, error: "" },
-    cand: { name: "", text: null, error: "" },
-  });
+  const [files, setFiles] = useState({ base: EMPTY, cand: EMPTY });
   const [launchMsg, setLaunchMsg] = useState("");
-  const readTickets = useRef({ base: 0, cand: 0 });
+  const [selectedId, setSelectedId] = useState("");
+  const [receipt, setReceipt] = useState(EMPTY);
+  const [fileKey, setFileKey] = useState(0);
+  const [receiptKey, setReceiptKey] = useState(0);
+  const readTickets = useRef({ base: 0, cand: 0, receipt: 0 });
+
+  const resetReceipt = () => {
+    readTickets.current.receipt++;
+    setReceipt(EMPTY);
+    setReceiptKey((k) => k + 1);
+  };
+
+  const changeMode = (k) => {
+    // Invalidate any in-flight reads so stale files cannot land after a source switch.
+    readTickets.current.base++;
+    readTickets.current.cand++;
+    setMode(k);
+    setFiles({ base: EMPTY, cand: EMPTY });
+    setFileKey((n) => n + 1);
+    setLaunchMsg("");
+    setSelectedId("");
+    resetReceipt();
+  };
 
   const loadFile = async (which, f) => {
     const version = ++readTickets.current[which];
@@ -129,14 +199,35 @@ export default function CrewDashboard() {
     };
     setMode("files");
     setLaunchMsg("");
-    set({ name: "", text: null, error: "" });
-    if (!f) return set({ name: "", text: null, error: "" });
+    setSelectedId("");
+    resetReceipt();
+    set(EMPTY);
+    if (!f) return;
     if (f.size > MAX_BYTES) return set({ name: "", text: null, error: "File is larger than 1 MiB." });
     try {
       const text = await f.text();
+      if (text.length > MAX_BYTES) return set({ name: "", text: null, error: "File is larger than 1 MiB." });
       set({ name: f.name, text, error: "" });
     } catch (e) {
       set({ name: "", text: null, error: "Could not read file." });
+    }
+  };
+
+  const loadReceipt = async (f) => {
+    const version = ++readTickets.current.receipt;
+    const set = (v) => {
+      if (readTickets.current.receipt === version) setReceipt(v);
+    };
+    setLaunchMsg("");
+    set(EMPTY);
+    if (!f) return;
+    if (f.size > MAX_BYTES) return set({ name: "", text: null, error: "Receipt is larger than 1 MiB." });
+    try {
+      const text = await f.text();
+      if (text.length > MAX_BYTES) return set({ name: "", text: null, error: "Receipt is larger than 1 MiB." });
+      set({ name: f.name, text, error: "" });
+    } catch (e) {
+      set({ name: "", text: null, error: "Could not read receipt file." });
     }
   };
 
@@ -153,21 +244,50 @@ export default function CrewDashboard() {
       c = describe(k.cand, k.source);
     }
     if (b.error || c.error) return { b, c };
+    if (!samePlan(b.report.planned, c.report.planned)) {
+      try {
+        return { b, c, drift: diagnosePlanDrift(b.report, c.report) };
+      } catch (e) {
+        return { b, c, cmpError: errMsg(e) };
+      }
+    }
     let cmp;
     try {
       cmp = compareReports(b.report, c.report);
     } catch (e) {
-      return { b, c, cmpError: e && e.message ? e.message : String(e) };
+      return { b, c, cmpError: errMsg(e) };
     }
     const rows = cmp.comparable
       ? cmp.rows.slice().sort((x, y) => ORDER.indexOf(x.kind) - ORDER.indexOf(y.kind))
       : [];
+    let eligible = [];
+    if (cmp.comparable) {
+      try {
+        eligible = eligibleRerunIds(rows) || [];
+      } catch (e) {
+        eligible = [];
+      }
+    }
     const focus = rows.find((r) => r.kind === "new-failure")
       ?? rows.find((r) => r.kind === "unverified" && r.candidate === "failed")
       ?? rows.find((r) => r.kind === "unverified");
-    const draft = focus ? buildDraft(focus, b.report, c.report) : null;
-    return { b, c, cmp, rows, focus, draft };
-  }, [mode, files]);
+    const selected =
+      (selectedId && eligible.includes(selectedId) && rows.find((r) => r.id === selectedId))
+      || (focus && eligible.includes(focus.id) && focus)
+      || (eligible.length && rows.find((r) => r.id === eligible[0]))
+      || null;
+    const draft = selected ? (mode === "files" ? "" : "Synthetic example. Do not attempt to resolve these commit or check IDs.\n") + buildDraft(selected, b.report, c.report) : null;
+    return { b, c, cmp, rows, focus: selected, eligible, draft };
+  }, [mode, files, selectedId]);
+
+  const rerun = useMemo(() => {
+    if (!view.cmp || !view.cmp.comparable || receipt.text == null) return null;
+    try {
+      return { result: applyRerun(view.b.report, view.c.report, receipt.text) };
+    } catch (e) {
+      return { error: errMsg(e) };
+    }
+  }, [view, receipt]);
 
   const openDraft = () => {
     if (!view.draft) return;
@@ -179,18 +299,45 @@ export default function CrewDashboard() {
     }
   };
 
+  const applySample = () => {
+    if (mode === "files" || !view.focus || !view.eligible || !view.eligible.includes(view.focus.id)) return;
+    readTickets.current.receipt++;
+    setReceiptKey((k) => k + 1);
+    setReceipt({
+      name: "Synthetic sample rerun (not real data)",
+      synthetic: true,
+      text: syntheticReceipt(view.focus.id, view.c.report),
+      error: "",
+    });
+  };
+
+  const selectCheck = (id) => {
+    setSelectedId(id);
+    setLaunchMsg("");
+  };
+
   const counts = {};
   if (view.rows) for (const r of view.rows) counts[r.kind] = (counts[r.kind] || 0) + 1;
+
+  const cr = view.c && view.c.report;
+  const notReturned = cr ? cr.planned.length - cr.results.length : 0;
+  const headline = cr && view.cmp && view.cmp.comparable
+    ? notReturned > 0 || (counts.unverified || 0) > 0
+      ? `A green-looking run can hide missing evidence: the candidate returned ${cr.results.length} of ${cr.planned.length} planned checks, and ${counts.unverified || 0} check(s) are unverified.`
+      : `The candidate returned ${cr.results.length} of ${cr.planned.length} planned checks.`
+    : null;
+  const canSample = mode !== "files" && view.focus && view.eligible && view.eligible.includes(view.focus.id);
 
   return h(
     "main",
     { className: "crew", style: { maxWidth: "70rem", margin: "0 auto", padding: "1rem", fontFamily: "system-ui, sans-serif" } },
     h("link", { rel: "stylesheet", href: new URL("./page.css", import.meta.url).href }),
     h("h1", null, "Proof Before Merge"),
-    h("p", null, "See what actually passed before you merge. Your reports stay in this window."),
+    h("p", null, "Find missing test evidence before you merge. Reports stay local; only the previewed draft moves to Crew."),
     h("p", { className: "banner" }, mode === "files"
       ? "Showing your local files. Reports are self-reported and unattested."
       : "Showing SYNTHETIC sample data, not real results."),
+    headline ? h("p", { className: "headline", role: "status" }, headline) : null,
 
     h(
       "section",
@@ -204,7 +351,7 @@ export default function CrewDashboard() {
           h(
             "div",
             { key: k },
-            h("input", { type: "radio", name: "case", id: "case-" + k, checked: mode === k, onChange: () => setMode(k) }),
+            h("input", { type: "radio", name: "case", id: "case-" + k, checked: mode === k, onChange: () => changeMode(k) }),
             h("label", { htmlFor: "case-" + k }, " " + CASES[k].label)
           )
         )
@@ -212,10 +359,10 @@ export default function CrewDashboard() {
       h(
         "div",
         { className: "files", style: { display: "flex", flexWrap: "wrap", gap: "1rem" } },
-        h(FileField, { id: "file-base", label: "Base report (JSON file)", state: files.base, onFile: (f) => loadFile("base", f) }),
-        h(FileField, { id: "file-cand", label: "Candidate report (JSON file)", state: files.cand, onFile: (f) => loadFile("cand", f) })
+        h(FileField, { key: "base-" + fileKey, id: "file-base", label: "Base report (JSON file)", state: files.base, onFile: (f) => loadFile("base", f) }),
+        h(FileField, { key: "candidate-" + fileKey, id: "file-cand", label: "Candidate report (JSON file)", state: files.cand, onFile: (f) => loadFile("cand", f) })
       ),
-      mode === "files" ? null : h("p", { className: "hint" }, "Choosing both files switches from the sample to your files.")
+      mode === "files" ? null : h("p", { className: "hint" }, "Choosing a file leaves the sample. Load both files to compare.")
     ),
 
     h(
@@ -232,6 +379,22 @@ export default function CrewDashboard() {
             h(Provenance, { title: "Candidate", d: view.c })
           )
         : null,
+      view.drift
+        ? h(
+            "section",
+            { "aria-labelledby": "drift-h" },
+            h("h3", { id: "drift-h" }, "Plan drift diagnostic"),
+            h("p", { role: "alert", className: "error" },
+              "These reports declare different plans. No cross-plan verdict, handoff, or rerun receipt is offered."),
+            h("p", { className: "hint" }, "Statuses are shown as originally reported on each side. Environments may differ."),
+            h(
+              "div",
+              { style: { display: "flex", flexWrap: "wrap", gap: "1rem" } },
+              h(DriftList, { title: "Removed from candidate plan", items: view.drift.removed || [], side: "base" }),
+              h(DriftList, { title: "Added in candidate plan", items: view.drift.added || [], side: "candidate" })
+            )
+          )
+        : null,
       view.cmp && !view.cmp.comparable
         ? h(
             "p",
@@ -244,15 +407,28 @@ export default function CrewDashboard() {
             React.Fragment,
             null,
             h("p", { className: "result-summary" }, `${counts["new-failure"] || 0} new · ${counts["existing-failure"] || 0} already failing · ${counts.unverified || 0} unverified`),
+            view.eligible && view.eligible.length > 1
+              ? h(
+                  "div",
+                  { className: "field" },
+                  h("label", { htmlFor: "pick-check" }, "Check to investigate"),
+                  h(
+                    "select",
+                    { id: "pick-check", value: view.focus ? view.focus.id : "", onChange: (e) => selectCheck(e.target.value) },
+                    view.eligible.map((id) => h("option", { key: id, value: id }, id))
+                  ),
+                  h("p", { className: "hint" }, "Choosing another check updates only the draft.")
+                )
+              : null,
             view.focus ? h("section", { className: "focus-card", "aria-label": "Investigate first" },
               h("h3", null, view.focus.kind === "unverified" && view.focus.candidate === "failed" ? "Candidate failed · baseline unverified" : LABEL[view.focus.kind]),
               h("p", null, h("code", null, view.focus.id)),
               h("p", null, `Base ${view.focus.base} → candidate ${view.focus.candidate}.`),
               h("p", null, "Next: rerun this exact check on the candidate with the same toolchain.")
             ) : null,
-            h("details", { className: "checks" }, h("summary", null, "Show all checks"),
+            h("details", { className: "checks" }, h("summary", null, "Show all checks (first-run results)"),
             (counts.unverified || 0) > 0
-              ? h("p", { className: "unknown" }, "Unknown: " + counts.unverified + " check(s) have no passing result in the candidate or base. They are not shown as passed.")
+              ? h("p", { className: "unknown" }, "Unknown: " + counts.unverified + " check(s) were skipped or not reported in at least one run.")
               : null,
             h("p", { className: "hint" }, "Matching declared toolchains are not independent proof of identical environments. Reports do not establish cause."),
             h(
@@ -287,7 +463,58 @@ export default function CrewDashboard() {
               h("pre", { tabIndex: 0, "aria-label": "Draft message", style: { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } }, view.draft),
               h("button", { type: "button", onClick: openDraft }, "Open draft in chat (does not send)"),
               h("p", { role: "status" }, launchMsg)
-            ) : null
+            ) : null,
+            view.eligible && view.eligible.length > 0
+              ? h(
+                  "section",
+                  { "aria-labelledby": "rerun-h" },
+                  h("h2", { id: "rerun-h" }, "Targeted rerun receipt"),
+                  h("p", { className: "hint" }, "After rerunning the check yourself, load its receipt (JSON, kind targeted-rerun, schemaVersion 1). Read locally, 1 MiB maximum, never sent."),
+                  h(
+                    "div",
+                    { className: "field" },
+                    h("label", { htmlFor: "file-receipt" }, "Rerun receipt (JSON file)"),
+                    h("input", {
+                      key: receiptKey,
+                      id: "file-receipt",
+                      type: "file",
+                      accept: ".json,application/json",
+                      "aria-describedby": "file-receipt-err",
+                      "aria-invalid": receipt.error ? "true" : "false",
+                      onChange: (e) => loadReceipt((e.target.files && e.target.files[0]) || null),
+                    }),
+                    h("p", { id: "file-receipt-err", role: receipt.error ? "alert" : undefined, className: "error" }, receipt.error || ""),
+                    receipt.name ? h("p", { className: "hint" }, "Loaded: " + receipt.name) : null
+                  ),
+                  canSample
+                    ? h("button", { type: "button", onClick: applySample }, "Apply sample rerun")
+                    : null,
+                  canSample
+                    ? h("p", { className: "hint" }, "Fills a synthetic passing receipt for the selected check. It is not real evidence.")
+                    : null
+                )
+              : null,
+            rerun && rerun.error ? h("p", { role: "alert", className: "error" }, "Receipt not applied: " + rerun.error) : null,
+            rerun && rerun.result
+              ? h(
+                  "section",
+                  { "aria-labelledby": "outcome-h", className: "card" },
+                  h("h3", { id: "outcome-h" }, "Rerun outcome"),
+                  receipt.synthetic === true
+                    ? h("p", { className: "banner" }, "Synthetic sample receipt, not real data.")
+                    : null,
+                  h("p", { className: "result-summary" },
+                    `${rerun.result.progressed} eligible checks reported passing on rerun; ${rerun.result.remaining} eligible checks without a rerun pass`),
+                  h(
+                    "ul",
+                    null,
+                    (rerun.result.outcomes || []).map((o) =>
+                      h("li", { key: o.id, className: "o-" + o.status }, h("code", null, o.id), " · " + "Original candidate: " + view.rows.find((row) => row.id === o.id)?.candidate + ". " + outcomeText(o.status))
+                    )
+                  ),
+                  h("p", { className: "hint" }, "First-run rows above are unchanged and remain as history. This is not a gate result or merge approval.")
+                )
+              : null
           )
         : null
     )
