@@ -7,7 +7,7 @@
   },
   "scripts": {
     "build": "node tools/build.mjs",
-    "test": "node --test ui/src/compare.test.mjs tools/normalize-boot-report.test.mjs"
+    "test": "node --test ui/src/compare.test.mjs tools/normalize-boot-report.test.mjs tools/normalize-github-checks.test.mjs"
   },
   "devDependencies": {
     "typescript": "5.8.3"

@@ -37,6 +37,51 @@ node tools/normalize-boot-report.mjs report.json --toolchain linux-x64+node24.22
 
 The converter drops raw logs, commands and local paths. If the aggregate verdict cannot be represented faithfully, it refuses conversion. The app has no backend, cron, report uploads or automatic model calls. Choosing to open a draft transfers only its previewed fields to your Crew workspace.
 
+## Bring GitHub check evidence
+
+Keep a small expected-check plan in a trusted location. Use the same plan for
+both runs; do not generate it from the checks the candidate happened to return.
+The fingerprint is your declaration, not proof of matching machines.
+
+```json
+{
+  "schemaVersion": 1,
+  "toolchain": "linux-x64+node24.22.1+runner-v1",
+  "checks": [
+    { "id": "unit", "name": "Unit tests", "appId": 123 },
+    { "id": "browser", "name": "Browser tests", "appId": 123 }
+  ]
+}
+```
+
+The app IDs and case-sensitive check names must match your actual check
+producer. Use the [check-suite endpoint](https://docs.github.com/en/rest/checks/runs#list-check-runs-in-a-check-suite)
+so separate workflow attempts do not silently turn into one report. Fetch all
+pages of one suite per revision with your own GitHub access, then normalize
+locally. The Crew app does not need your GitHub credentials.
+
+```sh
+gh api --paginate --slurp 'repos/OWNER/REPO/check-suites/SUITE_ID/check-runs?filter=all&per_page=100' > checks.json
+node tools/normalize-github-checks.mjs plan.json FULL_COMMIT_SHA checks.json > evidence.json
+```
+
+The converter refuses stale revisions, incomplete pagination and ambiguous
+repeated checks. Unrelated runs may be present, but their notes, logs, URLs and
+details are not carried forward. Check selection by app ID is not a signature;
+the JSON remains a local declaration.
+
+## Reproduce the controlled evidence lab
+
+Use two clean, reviewed checkouts of this repository and run from a POSIX shell
+(or with PowerShell 7.4+ for UTF-8 native output). The test processes are real;
+the omitted check is deliberate, not a production incident.
+
+```sh
+node tools/run-evidence-lab.mjs baseline /path/to/base > baseline.json
+node tools/run-evidence-lab.mjs candidate-omit /path/to/candidate > candidate.json
+node tools/run-evidence-lab.mjs rerun /path/to/candidate > targeted-rerun.json
+```
+
 ## Develop
 
 Node 24 and TypeScript 5.8.3. Install the pinned dev dependency with `npm install --ignore-scripts`, then run `npm test` and `npm run build`. The browser uses the React and SDK supplied by Crew's host. The included fixture is synthetic and is not a real repository's CI record.
