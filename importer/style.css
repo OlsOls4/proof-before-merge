@@ -1,0 +1,10 @@
+body { font: 16px/1.5 system-ui, sans-serif; margin: 0; }
+main { max-width: 46rem; margin: 0 auto; padding: 1rem; }
+input[type="text"] { width: 100%; box-sizing: border-box; font: inherit; }
+input[type="number"] { width: 5rem; }
+button { font: inherit; margin: 0.25rem 0.25rem 0.25rem 0; }
+label { display: block; overflow-wrap: anywhere; }
+p, li { overflow-wrap: anywhere; }
+#prior, #later { display: inline-block; }
+label[for="prior"], label[for="later"] { display: inline-block; }
+.note { color: #444; font-size: 0.9rem; }

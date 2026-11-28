@@ -23,3 +23,43 @@
 .crew :focus-visible { outline: 3px solid #0b5fff; outline-offset: 2px; }
 .crew pre { border: 1px solid #888; padding: .75rem; }
 @media (max-width: 40rem) { .crew dl { grid-template-columns: 1fr; } }
+
+/* Real rerun replay. Uses currentColor, borders and shapes, never colour alone; no animation. */
+.crew .replay { border: 3px solid currentColor; border-radius: .6rem; padding: 1rem; margin-block: 1rem; min-width: 0; overflow-wrap: anywhere; }
+.crew .replay h2, .crew .replay h3, .crew .replay h4 { margin-block: .5rem; }
+.crew .replay h3:focus { outline: 3px solid #0b5fff; outline-offset: 2px; }
+.crew .replay-go { font-weight: 700; font-size: 1.125rem; padding: .75rem 1.25rem; border: 3px solid currentColor; border-radius: .5rem; min-height: 2.75rem; max-width: 100%; }
+.crew .replay-cards { display: flex; flex-wrap: wrap; gap: 1rem; }
+.crew .replay-card { flex: 1 1 16rem; min-width: 0; padding: .75rem; border-radius: .4rem; }
+.crew .replay-card.run { border: 4px solid currentColor; }
+.crew .replay-card.carry { border: 3px dashed currentColor; }
+.crew .tl { margin-block: 1rem; }
+.crew .tl-marker { margin: 0; font-size: 1rem; box-sizing: border-box; }
+.crew .tl-rows { list-style: none; padding: 0; margin: 0; }
+.crew .tl-row { margin-block: .5rem; }
+.crew .tl-label, .crew .tl-time { margin: 0; }
+.crew .tl-time { font-size: .875rem; }
+.crew .tl-svg { display: block; width: 100%; height: 2rem; overflow: hidden; }
+.crew .tl-base { stroke: currentColor; stroke-width: 1px; }
+.crew .tl-run { fill: currentColor; stroke: currentColor; stroke-width: 2px; }
+.crew .tl-carry { fill: Canvas; stroke: currentColor; stroke-width: 3px; stroke-dasharray: 5 3; }
+.crew .tl-mark { stroke: currentColor; stroke-width: 5px; }
+.crew .tl-axis { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; margin: .25rem 0; font-size: .875rem; }
+.crew .tl h4 { margin-block: .25rem; }
+.crew .tl-label strong { letter-spacing: .02em; }
+.crew .tl time { font-variant-numeric: tabular-nums; }
+.crew .sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+.crew .verdicts { list-style: none; padding: 0; margin: .5rem 0; }
+.crew .verdicts li { margin-block: .35rem; padding-inline-start: .6rem; border-inline-start: 4px solid currentColor; }
+.crew .replay-details { margin-block: .75rem; }
+
+/* Observed job coverage. Native details/summary for keyboard and touch; wraps at 320px. */
+.crew .coverage { margin-block: .75rem; min-width: 0; overflow-wrap: anywhere; }
+.crew .coverage summary, .crew .cov-group summary { cursor: pointer; padding-block: .4rem; min-height: 2.75rem; box-sizing: border-box; }
+.crew .coverage summary { font-weight: 650; }
+.crew .cov-classes { list-style: none; padding: 0; margin: .5rem 0; }
+.crew .cov-classes li { margin-block: .35rem; padding-inline-start: .6rem; border-inline-start: 4px solid currentColor; }
+.crew .cov-classes .cov-carried, .crew .cov-classes .cov-unknown { border-inline-start-style: dashed; }
+.crew .cov-group { margin-block: .25rem; padding-inline-start: .5rem; }
+.crew .cov-group ul { margin-block: .25rem; }
+.crew .cov-group li { margin-block: .25rem; }

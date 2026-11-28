@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://api.github.com; img-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; manifest-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'; upgrade-insecure-requests">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Public run importer (experimental)</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.mjs"></script>
+</head>
+<body>
+<main>
+  <h1>Public run importer</h1>
+  <p class="note">Experimental local source. Not part of the published app. Run it from this folder only.</p>
+  <p>Reads two attempts of one public GitHub Actions run and saves a local file for Proof Before Merge's "Inspect a GitHub Actions rerun". Nothing is sent until you click. Requests go only to https://api.github.com, without cookies or tokens. Do not paste tokens or private repository URLs. Nothing is stored.</p>
+
+  <label for="run-url">Run URL</label>
+  <input id="run-url" type="text" maxlength="256" autocomplete="off" spellcheck="false" placeholder="https://github.com/OWNER/REPO/actions/runs/ID">
+  <p id="parsed"></p>
+  <button id="read" type="button" disabled>Read from api.github.com</button>
+  <p id="rate"></p>
+  <p id="status" role="status" aria-live="polite"></p>
+
+  <section id="result" hidden>
+    <h2>Attempts</h2>
+    <p id="read-at"></p>
+    <p>
+      <label for="prior">Prior attempt</label>
+      <input id="prior" type="number" min="1" step="1">
+      <label for="later">Later attempt</label>
+      <input id="later" type="number" min="1" step="1">
+      <button id="reread" type="button" disabled>Read these attempts</button>
+    </p>
+    <p id="reread-note"></p>
+
+    <h2>Failed, then passed</h2>
+    <div id="candidates"></div>
+    <ul id="excluded" hidden></ul>
+    <button id="prepare" type="button" disabled>Prepare file</button>
+
+    <h2>Run audit, no job chosen</h2>
+    <p>Saves both attempts as one file for the inspector's "What actually ran?" audit. It does not need a failed-to-passed job and is offered only when the same envelope checks pass: same repository, workflow, run and commit, complete job pages, and a later completed attempt. It is a view of the supplied records, not a completeness or merge result.</p>
+    <button id="audit" type="button" disabled>Download run audit</button>
+
+    <div id="save-box" hidden>
+      <button id="save" type="button">Save file</button>
+      <button id="show-text" type="button">Show text instead</button>
+      <textarea id="fallback" readonly rows="8" cols="60" hidden aria-label="Bundle JSON"></textarea>
+    </div>
+  </section>
+
+  <p class="note">Unauthenticated public data. It is not proof of origin and not merge approval. The inspector checks the supplied records only.</p>
+</main>
+</body>
+</html>

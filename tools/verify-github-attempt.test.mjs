@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { verifyGitHubAttempt } from './verify-github-attempt.mjs';
+import { verifyGitHubAttempt, prepareAttemptEnvelope, verifyPreparedJob } from './verify-github-attempt.mjs';
 
 // Cases marked "synthetic" use invented values. The "actions/checkout" case
 // uses compact public identity: workflow 14067245, SHA f548e57e..., runs
@@ -161,10 +161,87 @@ rejects(
 rejects('unknown conclusion', base({ laterJobs: [page([laterJob({ conclusion: 'weird' })])] }), /unknown/);
 rejects('invalid job time', base({ laterJobs: [page([laterJob({ started_at: 'nope' })])] }), /started_at/);
 
+test('public VS Code: exact rerun is accepted and one mutated job id is rejected', async () => {
+  const {readFile} = await import('node:fs/promises');
+  const load = async (name) => JSON.parse(await readFile(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8'));
+  const exact = await load('vscode-exact-rerun');
+  const stale = await load('vscode-stale-must-reject');
+  const name = 'Linux / Remote (integration)';
+  const find = (pages, attempt) => pages.flatMap((p) => p.jobs).find((j) => j.name === name && j.run_attempt === attempt);
+
+  const failed = find(exact.priorJobs, 1);
+  assert.equal(exact.jobName, name);
+  assert.equal(failed.id, 140891462845);
+  assert.equal(failed.conclusion, 'failure');
+  assert.equal(exact.prior.run_attempt, 1);
+  assert.equal(exact.later.run_attempt, 2);
+  assert.deepEqual(verifyGitHubAttempt(exact), {runId: 46116479043, attempt: 2, jobId: 140895510176, status: 'success'});
+
+  // The negative control differs from the recorded file in exactly one field.
+  const mutated = structuredClone(exact);
+  find(mutated.laterJobs, 2).id = failed.id;
+  assert.deepEqual(stale, mutated);
+  assert.equal(find(stale.laterJobs, 2).id, failed.id);
+  assert.throws(() => verifyGitHubAttempt(stale), /later job retains an original job id/);
+});
+
+test('public VS Code: recorded Detect Changes is a green attempt 2 record that predates attempt 2 and is rejected', async () => {
+  const {readFile} = await import('node:fs/promises');
+  const exact = JSON.parse(await readFile(new URL('./fixtures/vscode-exact-rerun.json', import.meta.url), 'utf8'));
+  const name = 'Detect Changes';
+  const only = (pages) => {
+    const m = pages.flatMap((p) => p.jobs).filter((j) => j.name === name);
+    assert.equal(m.length, 1);
+    return m[0];
+  };
+  const before = only(exact.priorJobs);
+  const carried = only(exact.laterJobs);
+  assert.equal(before.id, 140891363135);
+  assert.equal(carried.id, 140895510363);
+  assert.notEqual(carried.id, before.id);
+  assert.equal(carried.run_attempt, 2);
+  assert.equal(carried.conclusion, 'success');
+  assert.equal(carried.started_at, '2026-11-28T06:24:51Z');
+  assert.equal(carried.completed_at, '2026-11-28T06:25:12Z');
+  assert.equal(exact.later.run_started_at, '2026-11-28T06:42:12Z');
+  // Same untouched bundle arrays; only the selected name differs from the accepted positive case.
+  const snapshot = structuredClone(exact);
+  assert.throws(() => verifyGitHubAttempt({ ...exact, jobName: name }), /later job started before later attempt/);
+  assert.deepEqual(verifyGitHubAttempt(exact), {runId: 46116479043, attempt: 2, jobId: 140895510176, status: 'success'});
+  assert.deepEqual(exact, snapshot);
+});
+
 test('public Node.js: a missing coverage-linux result is reported on attempt 2', async () => {
   const {readFile} = await import('node:fs/promises');
   const record = JSON.parse(await readFile(new URL('./fixtures/nodejs-coverage-attempt.json', import.meta.url), 'utf8'));
   assert.deepEqual(verifyGitHubAttempt(record), {runId:45976976556,attempt:2,jobId:140432199240,status:'success'});
   record.laterJobs[0].jobs[0].run_attempt=1;
   assert.throws(()=>verifyGitHubAttempt(record),/exact later attempt/);
+});
+
+test('shared envelope: validated without a job name, then judged per name from the same indexes', () => {
+  const { jobName, ...bundle } = base();
+  const ctx = prepareAttemptEnvelope(bundle);
+  assert.deepEqual(verifyPreparedJob(ctx, 'build'), verifyGitHubAttempt(base()));
+  assert.throws(() => verifyPreparedJob(ctx, 'missing'), /no later job/);
+  assert.throws(() => verifyPreparedJob(ctx, ''), /jobName/);
+  assert.throws(() => verifyPreparedJob({ ...ctx }, 'build'), /prepared envelope/);
+  assert.throws(() => verifyPreparedJob(undefined, 'build'), /prepared envelope/);
+});
+
+test('shared envelope: bounded, and the same rejections as the strict check without needing a name', () => {
+  const { jobName, ...ok } = base();
+  assert.throws(() => prepareAttemptEnvelope(undefined), /bundle is missing/);
+  assert.throws(() => prepareAttemptEnvelope({ ...ok, laterJobs: [page([laterJob()], 2)] }), /incomplete/);
+  assert.throws(() => prepareAttemptEnvelope({ ...ok, later: run({ run_attempt: 2, run_started_at: '2024-12-31T00:00:00Z' }) }), /before prior/);
+  assert.throws(() => prepareAttemptEnvelope({ ...ok, laterJobs: [page([laterJob({ run_id: 7 })])] }), /different run/);
+  assert.throws(() => prepareAttemptEnvelope(ok, { maxJobs: 0 }), /limited to 0/);
+  assert.doesNotThrow(() => prepareAttemptEnvelope(ok, { maxJobs: 1 }));
+  // A caller cannot raise the bound above the hard maximum.
+  assert.throws(() => prepareAttemptEnvelope({ ...ok, laterJobs: [{ total_count: 10001, jobs: [] }] }), /total_count/);
+  // A named job is never needed, and an ambiguous or rejected name does not change the envelope verdict.
+  const dup = { ...ok, laterJobs: [page([laterJob(), laterJob({ id: 3 })])] };
+  const ctx = prepareAttemptEnvelope(dup);
+  assert.throws(() => verifyPreparedJob(ctx, 'build'), /ambiguous/);
+  assert.throws(() => verifyGitHubAttempt({ ...dup, jobName: 'build' }), /ambiguous/);
 });

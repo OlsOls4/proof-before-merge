@@ -1,13 +1,15 @@
 {
   "name": "proof-before-merge",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
     "build": "node tools/build.mjs",
-    "test": "node --test ui/src/compare.test.mjs tools/normalize-boot-report.test.mjs tools/normalize-github-checks.test.mjs ui/src/drift.test.mjs ui/src/repair.test.mjs tools/verify-github-attempt.test.mjs"
+    "test": "node --test ui/src/compare.test.mjs tools/normalize-boot-report.test.mjs tools/normalize-github-checks.test.mjs ui/src/drift.test.mjs ui/src/repair.test.mjs tools/verify-github-attempt.test.mjs tools/audit-github-attempt.test.mjs tools/capture-public-run.test.mjs",
+    "build:importer": "node tools/build-importer.mjs",
+    "test:importer": "node tools/build-importer.mjs && node --test tools/capture-core.test.mjs"
   },
   "devDependencies": {
     "typescript": "5.8.3"
